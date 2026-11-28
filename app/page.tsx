@@ -418,13 +418,20 @@ export default function Home() {
   }
 
   const filteredClients = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const normalizeSearch = (value: string | null | undefined) => (value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().trim();
+    const q = normalizeSearch(search);
     const rows = clients.filter((client) => {
       const sub = subscriptions.filter(x => x.cliente_id === client.id).sort((a,b) => b.data_vencimento.localeCompare(a.data_vencimento))[0];
       const days = sub ? Math.ceil((new Date(sub.data_vencimento+"T12:00:00").getTime()-new Date(today()+"T12:00:00").getTime())/86400000) : null;
       const status = days !== null && days <= -10 ? "arquivado" : days === null ? "sem_assinatura" : days < 0 ? "vencido" : days <= 7 ? "proximo" : "ativo";
+      const planSearchTerms: Record<string, string> = { mensal: "1 mes mensal", trimestral: "3 meses trimestral", semestral: "6 meses semestral", anual: "12 meses anual" };
+      const searchableFields = [
+        client.nome, client.mac, client.servidor, client.aplicativo,
+        sub?.nome_plano, sub?.periodicidade ? planSearchTerms[sub.periodicidade] ?? sub.periodicidade : ""
+      ].map(normalizeSearch);
+      const matchesSearch = !q || searchableFields.some(value => value.includes(q));
       return client.empresa_id === companyId
-        && (client.nome.toLowerCase().includes(q) || (client.mac ?? "").toLowerCase().includes(q))
+        && matchesSearch
         && (statusFilter === "todos" || status === statusFilter || (statusFilter === "ativo" && status === "sem_assinatura"))
         && (appFilter === "todos" || client.aplicativo === appFilter)
         && (planFilter === "todos" || sub?.periodicidade === planFilter)
@@ -671,7 +678,7 @@ export default function Home() {
                 <button type="button" aria-pressed={statusFilter==="arquivado"} onClick={()=>{setStatusFilter("arquivado");setClientPage(1)}} className={`min-h-[142px] rounded-2xl border-2 p-5 text-left transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-slate-300 ${statusFilter==="arquivado"?"border-slate-200 bg-gradient-to-br from-slate-500 to-slate-950 shadow-[0_0_24px_rgba(148,163,184,0.62)] scale-[1.015]":"border-slate-500/70 bg-gradient-to-br from-slate-800/80 to-slate-950 hover:border-slate-300 hover:shadow-[0_0_14px_rgba(148,163,184,0.28)]"}`}><div className="flex items-center gap-3"><Archive className="text-slate-100" size={30}/><div><p className="text-sm font-semibold text-slate-100">Arquivados</p><p className="mt-1 text-3xl font-extrabold text-white">{String(clientStatusCounts.archived).padStart(2,"0")}</p></div></div></button>
               </div>
               <div className="flex flex-col gap-2 xl:flex-row">
-                <div className="relative min-w-0 flex-1"><Search size={18} className="absolute left-3 top-3.5 text-slate-400"/><input value={search} onChange={e=>{setSearch(e.target.value);setClientPage(1)}} placeholder="Buscar cliente por nome..." className={inputClass+" rounded-xl border-[#344b68] bg-[#091525]/90 py-3 pl-10"}/></div>
+                <div className="relative min-w-0 flex-1"><Search size={18} className="absolute left-3 top-3.5 text-slate-400"/><input value={search} onChange={e=>{setSearch(e.target.value);setClientPage(1)}} placeholder="Buscar por cliente, plano, servidor ou aplicativo..." className={inputClass+" rounded-xl border-[#344b68] bg-[#091525]/90 py-3 pl-10"}/></div>
                 <select value={clientSort} onChange={e=>setClientSort(e.target.value)} className={inputClass+" xl:w-52"}><option value="due">Prioridade (Vencimento)</option><option value="name">Ordem alfabética</option></select>
                 <button onClick={()=>{setEditingClient(null);setClientForm({nome:"",indicacao:"",mac:"",servidor:"",aplicativo:"",valor_aplicativo:"",chave:"",tv:"",observacoes:"",app_vencimento:"",app_vencimento2:"",status:"ativo",plano:"",telas:"1",valor:"",periodicidade:"mensal",vencimento:""});setShowClientForm(true)}} disabled={!companyId} className="rounded-xl bg-gradient-to-r from-[#ed1c35] to-[#c9152b] px-5 py-3 text-sm font-bold text-white"><Plus size={16} className="mr-1 inline"/> Novo cliente</button>
               </div>
