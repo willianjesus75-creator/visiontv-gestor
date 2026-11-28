@@ -848,7 +848,19 @@ export default function Home() {
                   </tbody>
                 </table>
               <div className="flex flex-col gap-3 border-t border-[#344b68] bg-[#080e18] p-3 text-xs text-slate-300 sm:flex-row sm:items-center sm:justify-between">
-                <span>Mostrando {filteredClients.length?((clientPage-1)*clientPageSize+1):0} a {Math.min(clientPage*clientPageSize,filteredClients.length)} de {filteredClients.length} clientes</span>
+                <div className="flex flex-col gap-1 rounded-lg border border-[#344b68] bg-[#14243a] px-3 py-2 sm:min-w-[260px]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-white">{search.trim() ? "Resultado da busca" : "Total de clientes cadastrados"}</span>
+                    <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 font-bold text-emerald-300">
+                      {search.trim() ? `${filteredClients.length} ${filteredClients.length === 1 ? "encontrado" : "encontrados"}` : `${clients.filter(client => client.empresa_id === companyId).length} clientes`}
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-slate-400">
+                    {search.trim()
+                      ? `Exibindo ${filteredClients.length ? (clientPage-1)*clientPageSize+1 : 0} a ${Math.min(clientPage*clientPageSize,filteredClients.length)} de ${filteredClients.length} encontrados`
+                      : `Exibindo ${filteredClients.length ? (clientPage-1)*clientPageSize+1 : 0} a ${Math.min(clientPage*clientPageSize,filteredClients.length)} de ${filteredClients.length} clientes filtrados`}
+                  </span>
+                </div>
                 <div className="flex flex-wrap items-center gap-2"><label className="flex items-center gap-2">Linhas por página:<select value={clientPageSize} onChange={e=>{setClientPageSize(Number(e.target.value));setClientPage(1)}} className="rounded-lg border border-[#344b68] bg-[#111c2c] px-2 py-1.5 text-white"><option value={10}>10</option><option value={20}>20</option><option value={50}>50</option><option value={100}>100</option></select></label>
                   <button disabled={clientPage===1} onClick={()=>setClientPage(1)} className="rounded-lg border border-[#344b68] p-2 disabled:opacity-30"><ChevronsLeft size={15}/></button><button disabled={clientPage===1} onClick={()=>setClientPage(p=>Math.max(1,p-1))} className="rounded-lg border border-[#344b68] p-2 disabled:opacity-30"><ChevronLeft size={15}/></button><span className="px-2">{clientPage} / {clientPageCount}</span><button disabled={clientPage===clientPageCount} onClick={()=>setClientPage(p=>Math.min(clientPageCount,p+1))} className="rounded-lg border border-[#344b68] p-2 disabled:opacity-30"><ChevronRight size={15}/></button><button disabled={clientPage===clientPageCount} onClick={()=>setClientPage(clientPageCount)} className="rounded-lg border border-[#344b68] p-2 disabled:opacity-30"><ChevronsRight size={15}/></button>
                 </div>
