@@ -418,18 +418,51 @@ export default function Home() {
   }
 
   const filteredClients = useMemo(() => {
-    const normalizeSearch = (value: string | null | undefined) => (value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().trim();
-    const q = normalizeSearch(search);
+    const normalizeSearch = (value: unknown) =>
+      String(value ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLocaleLowerCase("pt-BR")
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim();
+
+    const query = normalizeSearch(search);
+    const queryTerms = query.split(/\s+/).filter(Boolean);
+
     const rows = clients.filter((client) => {
-      const sub = subscriptions.filter(x => x.cliente_id === client.id).sort((a,b) => b.data_vencimento.localeCompare(a.data_vencimento))[0];
-      const days = sub ? Math.ceil((new Date(sub.data_vencimento+"T12:00:00").getTime()-new Date(today()+"T12:00:00").getTime())/86400000) : null;
-      const status = days !== null && days <= -10 ? "arquivado" : days === null ? "sem_assinatura" : days < 0 ? "vencido" : days <= 7 ? "proximo" : "ativo";
-      const planSearchTerms: Record<string, string> = { mensal: "1 mes mensal", trimestral: "3 meses trimestral", semestral: "6 meses semestral", anual: "12 meses anual" };
-      const searchableFields = [
-        client.nome, client.mac, client.servidor, client.aplicativo,
-        sub?.nome_plano, sub?.periodicidade ? planSearchTerms[sub.periodicidade] ?? sub.periodicidade : ""
-      ].map(normalizeSearch);
-      const matchesSearch = !q || searchableFields.some(value => value.includes(q));
+      const clientSubscriptions = subscriptions
+        .filter((item) => item.cliente_id === client.id)
+        .sort((a, b) => b.data_vencimento.localeCompare(a.data_vencimento));
+      const sub = clientSubscriptions[0];
+      const days = sub
+        ? Math.ceil((new Date(sub.data_vencimento + "T12:00:00").getTime() - new Date(today() + "T12:00:00").getTime()) / 86400000)
+        : null;
+      const status = days !== null && days <= -10
+        ? "arquivado"
+        : days === null
+          ? "sem_assinatura"
+          : days < 0
+            ? "vencido"
+            : days <= 7
+              ? "proximo"
+              : "ativo";
+
+      const searchableText = normalizeSearch([
+        client.nome,
+        client.mac,
+        client.servidor,
+        client.aplicativo,
+        ...clientSubscriptions.flatMap((item) => [
+          item.nome_plano,
+          item.periodicidade,
+          item.periodicidade === "mensal" ? "1 mes" : "",
+          item.periodicidade === "trimestral" ? "3 meses" : "",
+          item.periodicidade === "semestral" ? "6 meses" : "",
+          item.periodicidade === "anual" ? "12 meses" : "",
+        ]),
+      ].join(" "));
+      const matchesSearch = queryTerms.every((term) => searchableText.includes(term));
+
       return client.empresa_id === companyId
         && matchesSearch
         && (statusFilter === "todos" || status === statusFilter || (statusFilter === "ativo" && status === "sem_assinatura"))
@@ -438,10 +471,11 @@ export default function Home() {
         && (!dueFrom || (!!sub && sub.data_vencimento >= dueFrom))
         && (!dueTo || (!!sub && sub.data_vencimento <= dueTo));
     });
-    return rows.sort((a,b) => {
+
+    return rows.sort((a, b) => {
       if (statusFilter === "proximo") {
-        const da = subscriptions.filter(x=>x.cliente_id===a.id).map(x=>x.data_vencimento).sort().at(-1) ?? "9999-12-31";
-        const db = subscriptions.filter(x=>x.cliente_id===b.id).map(x=>x.data_vencimento).sort().at(-1) ?? "9999-12-31";
+        const da = subscriptions.filter((item) => item.cliente_id === a.id).map((item) => item.data_vencimento).sort().at(-1) ?? "9999-12-31";
+        const db = subscriptions.filter((item) => item.cliente_id === b.id).map((item) => item.data_vencimento).sort().at(-1) ?? "9999-12-31";
         if (da !== db) return da.localeCompare(db);
       }
       return a.nome.localeCompare(b.nome, "pt-BR");
