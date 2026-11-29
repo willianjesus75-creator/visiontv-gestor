@@ -847,7 +847,7 @@ export default function Home() {
                     {!filteredClients.length&&<tr><td colSpan={11} className="p-8 text-center text-muted">Nenhum cliente encontrado nesta empresa.</td></tr>}
                   </tbody>
                 </table>
-              <div className="flex flex-col gap-3 border-t border-[#344b68] bg-[#080e18] p-3 text-xs text-slate-300 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-2 border-t border-[#344b68] bg-[#080e18] p-2 text-sm text-slate-300 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-[#344b68] bg-[#14243a] px-3 py-3 sm:min-w-[260px]">
                   {search.trim() ? (
                     <>
@@ -862,8 +862,8 @@ export default function Home() {
                     </span>
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-2"><label className="flex items-center gap-2">Linhas por página:<select value={clientPageSize} onChange={e=>{setClientPageSize(Number(e.target.value));setClientPage(1)}} className="rounded-lg border border-[#344b68] bg-[#111c2c] px-2 py-1.5 text-white"><option value={10}>10</option><option value={20}>20</option><option value={50}>50</option><option value={100}>100</option></select></label>
-                  <button disabled={clientPage===1} onClick={()=>setClientPage(1)} className="rounded-lg border border-[#344b68] p-2 disabled:opacity-30"><ChevronsLeft size={15}/></button><button disabled={clientPage===1} onClick={()=>setClientPage(p=>Math.max(1,p-1))} className="rounded-lg border border-[#344b68] p-2 disabled:opacity-30"><ChevronLeft size={15}/></button><span className="px-2">{clientPage} / {clientPageCount}</span><button disabled={clientPage===clientPageCount} onClick={()=>setClientPage(p=>Math.min(clientPageCount,p+1))} className="rounded-lg border border-[#344b68] p-2 disabled:opacity-30"><ChevronRight size={15}/></button><button disabled={clientPage===clientPageCount} onClick={()=>setClientPage(clientPageCount)} className="rounded-lg border border-[#344b68] p-2 disabled:opacity-30"><ChevronsRight size={15}/></button>
+                <div className="flex flex-wrap items-center gap-1.5 text-sm"><label className="flex items-center gap-2 text-sm">Linhas por página:<select value={clientPageSize} onChange={e=>{setClientPageSize(Number(e.target.value));setClientPage(1)}} className="rounded-lg border border-[#344b68] bg-[#111c2c] px-2 py-1 text-sm text-white"><option value={10}>10</option><option value={20}>20</option><option value={50}>50</option><option value={100}>100</option></select></label>
+                  <button disabled={clientPage===1} onClick={()=>setClientPage(1)} className="rounded-lg border border-[#344b68] p-1.5 disabled:opacity-30"><ChevronsLeft size={16}/></button><button disabled={clientPage===1} onClick={()=>setClientPage(p=>Math.max(1,p-1))} className="rounded-lg border border-[#344b68] p-2 disabled:opacity-30"><ChevronLeft size={16}/></button><span className="px-2 text-sm font-semibold">{clientPage} / {clientPageCount}</span><button disabled={clientPage===clientPageCount} onClick={()=>setClientPage(p=>Math.min(clientPageCount,p+1))} className="rounded-lg border border-[#344b68] p-2 disabled:opacity-30"><ChevronRight size={16}/></button><button disabled={clientPage===clientPageCount} onClick={()=>setClientPage(clientPageCount)} className="rounded-lg border border-[#344b68] p-2 disabled:opacity-30"><ChevronsRight size={16}/></button>
                 </div>
               </div>
               </div>
