@@ -848,14 +848,9 @@ export default function Home() {
                   </tbody>
                 </table>
               <div className="flex flex-col gap-3 border-t border-[#344b68] bg-[#080e18] p-3 text-xs text-slate-300 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-col gap-1 rounded-lg border border-[#344b68] bg-[#14243a] px-3 py-2 sm:min-w-[260px]">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-bold text-white">{search.trim() ? "Resultado da busca" : "Total de clientes cadastrados"}</span>
-                    <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 font-bold text-emerald-300">
-                      {search.trim() ? `${filteredClients.length} ${filteredClients.length === 1 ? "encontrado" : "encontrados"}` : `${clients.filter(client => client.empresa_id === companyId).length} clientes`}
-                    </span>
-                  </div>
-                  <span className="text-[11px] text-slate-400">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-[#344b68] bg-[#14243a] px-3 py-3 sm:min-w-[260px]">
+                  <span className="text-sm font-bold text-white">{search.trim() ? "Resultado da busca" : "Total de clientes cadastrados"}</span>
+                  <span className="text-sm font-semibold text-slate-300">
                     {search.trim()
                       ? `Exibindo ${filteredClients.length ? (clientPage-1)*clientPageSize+1 : 0} a ${Math.min(clientPage*clientPageSize,filteredClients.length)} de ${filteredClients.length} encontrados`
                       : `Exibindo ${filteredClients.length ? (clientPage-1)*clientPageSize+1 : 0} a ${Math.min(clientPage*clientPageSize,filteredClients.length)} de ${filteredClients.length} clientes filtrados`}
