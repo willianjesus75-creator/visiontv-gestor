@@ -289,7 +289,13 @@ export default function Home() {
           ...(isNewActivation ? { cobranca_status: "pago", recebido_em: today() } : {})
         };
         const { error: subError } = currentSub
-          ? await supabase.from("assinaturas").update(subscriptionPayload).eq("id", currentSub.id)
+          ? await supabase.from("assinaturas").update({
+              ...subscriptionPayload,
+              // Ao editar o valor, preserve a confirmação de pagamento e sua data.
+              // O financeiro passa a considerar o novo valor total, sem lançar diferença extra.
+              cobranca_status: currentSub.cobranca_status,
+              recebido_em: currentSub.recebido_em
+            }).eq("id", currentSub.id)
           : await supabase.from("assinaturas").insert(subscriptionPayload);
         if (subError) setError("Cliente salvo, mas a assinatura não foi atualizada: " + subError.message);
       }
