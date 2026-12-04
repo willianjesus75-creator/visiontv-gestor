@@ -37,7 +37,7 @@ const getObservationColor = (value: string | null) => {
   if (/\b(nao pagou|falta pagar|vencid[oa]?|em aberto|pendente|aguardando pagamento|nao realizado|nao recebido)\b/.test(text)) return "text-red-400";
   if (/\b(vai pagar|pagara|pagar dia|paga dia|vai renovar|renovara|depois|aguardando retorno|aguardando resposta|pediu prazo|prometeu pagar|combinou|retornar|retorno)\b/.test(text)) return "text-amber-400";
   if (/\b(pago|paga|pagou|quitado|quitada|recebido|recebida|renovado|renovada)\b/.test(text)) return "text-emerald-400";
-  return "text-red-400";
+  return "text-sky-400";
 };
 const formatDate = (value: string | null) => { if (!value) return "—"; const raw = value.trim().slice(0, 10); const parts = raw.split("-"); if (parts.length === 3 && parts[0].length === 4) return `${parts[2]}/${parts[1]}/${parts[0]}`; return raw; };
 const today = () => {
