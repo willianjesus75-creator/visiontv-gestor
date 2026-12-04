@@ -278,7 +278,7 @@ export default function Home() {
     if (error) setError(error.message);
     else {
       if (clientForm.plano && clientForm.valor && clientForm.vencimento) {
-        const currentSub = subscriptions.find(x => x.cliente_id === data.id);
+        const currentSub = getLatestClientSubscription(data.id);
         const isNewActivation = !currentSub;
         const subscriptionPayload = {
           owner_id: user.id, empresa_id: companyId, cliente_id: data.id,
@@ -375,14 +375,20 @@ export default function Home() {
     finally { setBusy(false); }
   }
 
+  function getLatestClientSubscription(clientId: string) {
+    return subscriptions
+      .filter((item) => item.cliente_id === clientId)
+      .sort((a, b) => b.data_vencimento.localeCompare(a.data_vencimento))[0];
+  }
+
   function editClient(client: Client) {
-    const sub = subscriptions.find(x => x.cliente_id === client.id);
+    const sub = getLatestClientSubscription(client.id);
     setEditingClient(client.id);
     setClientForm({nome:client.nome,indicacao:client.indicacao??"",mac:client.mac??"",servidor:client.servidor??"",aplicativo:client.aplicativo??"",valor_aplicativo:client.valor_aplicativo==null?"":String(client.valor_aplicativo),chave:client.chave??"",tv:client.tv??"",observacoes:client.observacoes??"",app_vencimento:client.app_vencimento??"",app_vencimento2:client.app_vencimento2??"",status:client.status,plano:sub?.nome_plano??"",telas:String(sub?.quantidade_telas??1),valor:sub?String(sub.valor):"",periodicidade:sub?.periodicidade??"mensal",vencimento:sub?.data_vencimento??""});
     setShowClientForm(true);
   }
   async function renewClient(client: Client) {
-    const sub = subscriptions.filter(x => x.cliente_id === client.id).sort((a,b) => b.data_vencimento.localeCompare(a.data_vencimento))[0];
+    const sub = getLatestClientSubscription(client.id);
     if (!sub) { setError("Cadastre uma assinatura antes de renovar."); return; }
     const todayDate = new Date(today() + "T12:00:00");
     const previousDueDate = new Date(sub.data_vencimento + "T12:00:00");
@@ -409,7 +415,7 @@ export default function Home() {
   async function toggleSubscriptionReceipt(client: Client) {
     const sub = subscriptions.filter(x => x.cliente_id === client.id).sort((a,b) => b.data_vencimento.localeCompare(a.data_vencimento))[0];
     if (!sub) { setError("Este cliente ainda não possui uma assinatura."); return; }
-    const alreadyReceived = sub.cobranca_status === "recebido" && !!sub.recebido_em;
+    const alreadyReceived = ["recebido", "pago"].includes(String(sub.cobranca_status)) && !!sub.recebido_em;
     setBusy(true); setError(""); setNotice("");
     const { error } = await supabase.from("assinaturas").update({
       cobranca_status: alreadyReceived ? "em_aberto" : "recebido",
