@@ -31,6 +31,14 @@ type Subscription = {
 };
 
 const money = (value: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value || 0));
+const getObservationColor = (value: string | null) => {
+  const text = String(value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase("pt-BR").trim();
+  if (!text) return "text-slate-300";
+  if (/\\b(nao pagou|falta pagar|vencid[oa]?|em aberto|pendente|aguardando pagamento|nao realizado|nao recebido)\\b/.test(text)) return "text-red-400";
+  if (/\\b(vai pagar|pagara|pagar dia|paga dia|vai renovar|renovara|depois|aguardando retorno|aguardando resposta|pediu prazo|prometeu pagar|combinou|retornar|retorno)\\b/.test(text)) return "text-amber-400";
+  if (/\\b(pago|paga|pagou|quitado|quitada|recebido|recebida|renovado|renovada)\\b/.test(text)) return "text-emerald-400";
+  return "text-red-400";
+};
 const formatDate = (value: string | null) => { if (!value) return "—"; const raw = value.trim().slice(0, 10); const parts = raw.split("-"); if (parts.length === 3 && parts[0].length === 4) return `${parts[2]}/${parts[1]}/${parts[0]}`; return raw; };
 const today = () => {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -826,7 +834,7 @@ export default function Home() {
                     {pagedClients.map(c=>{const sub=subscriptions.filter(s=>s.cliente_id===c.id).sort((a,b)=>b.data_vencimento.localeCompare(a.data_vencimento))[0];const days=sub?Math.ceil((new Date(sub.data_vencimento+"T12:00:00").getTime()-new Date(today()+"T12:00:00").getTime())/86400000):null;const status=!sub?"Sem assinatura":days!<0?"Vencido":days===0?"Vence hoje":days!<=7?"Vencimento próximo":"Ativo";return <><tr key={c.id} className="border-t border-white/[0.07] align-top text-sm transition-colors hover:bg-[#203a59]/35">
                       <td className="px-3 py-3 text-left align-middle"><div className="whitespace-normal break-words font-semibold leading-6 text-white">{c.nome}</div></td>
                       <td className="px-3 py-3 whitespace-nowrap text-center">{c.indicacao||"—"}</td>
-                      <td className="max-w-[280px] px-4 py-3 text-left text-xs leading-5 text-slate-300"><div className="whitespace-normal break-words">{c.observacoes||"—"}</div></td>
+                      <td className={`max-w-[280px] px-4 py-3 text-left text-sm leading-5 ${getObservationColor(c.observacoes)}`}><div className="whitespace-normal break-words">{c.observacoes||"—"}</div></td>
                       
                       
                       <td className="px-3 py-3 whitespace-normal break-words">{sub?.nome_plano||"Sem plano"}</td>
