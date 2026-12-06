@@ -296,16 +296,34 @@ export default function Home() {
           status: "ativa",
           ...(isNewActivation ? { cobranca_status: "pago", recebido_em: today() } : {})
         };
+        const todayDate = new Date(today() + "T12:00:00");
+        const currentDueDate = currentSub ? new Date(currentSub.data_vencimento + "T12:00:00") : null;
+        const daysToCurrentDue = currentDueDate
+          ? Math.ceil((currentDueDate.getTime() - todayDate.getTime()) / 86400000)
+          : null;
+        const changedValueOrDueDate = !!currentSub && (
+          Number(currentSub.valor) !== Number(clientForm.valor) ||
+          currentSub.data_vencimento !== clientForm.vencimento
+        );
+        // Só considera a edição como renovação quando a assinatura está na janela amarela:
+        // vencimento de hoje até os próximos 7 dias, com alteração de valor ou vencimento.
+        const editedWithinSevenDayWindow = !!currentSub &&
+          currentSub.status === "ativa" &&
+          daysToCurrentDue !== null &&
+          daysToCurrentDue >= 0 &&
+          daysToCurrentDue <= 7 &&
+          changedValueOrDueDate;
         const { error: subError } = currentSub
           ? await supabase.from("assinaturas").update({
               ...subscriptionPayload,
-              // Ao editar o valor, preserve a confirmação de pagamento e sua data.
-              // O financeiro passa a considerar o novo valor total, sem lançar diferença extra.
-              cobranca_status: currentSub.cobranca_status,
-              recebido_em: currentSub.recebido_em
+              // Fora da janela de 7 dias, preserve o pagamento existente.
+              // Dentro da janela, alterar valor ou vencimento registra a renovação no resumo de Clientes.
+              cobranca_status: editedWithinSevenDayWindow ? "pago" : currentSub.cobranca_status,
+              recebido_em: editedWithinSevenDayWindow ? today() : currentSub.recebido_em
             }).eq("id", currentSub.id)
           : await supabase.from("assinaturas").insert(subscriptionPayload);
         if (subError) setError("Cliente salvo, mas a assinatura não foi atualizada: " + subError.message);
+        else if (editedWithinSevenDayWindow) setNotice("Renovação registrada no resumo de Clientes: valor e novo vencimento atualizados como recebidos. O Financeiro permanece separado.");
       }
       setClients((old) => clientIdBeingEdited
         ? old.map((client) => client.id === clientIdBeingEdited ? { ...client, ...data } as Client : client)
