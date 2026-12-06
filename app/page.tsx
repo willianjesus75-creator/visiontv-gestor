@@ -305,25 +305,21 @@ export default function Home() {
           Number(currentSub.valor) !== Number(clientForm.valor) ||
           currentSub.data_vencimento !== clientForm.vencimento
         );
-        // Só considera a edição como renovação quando a assinatura está na janela amarela:
-        // vencimento de hoje até os próximos 7 dias, com alteração de valor ou vencimento.
-        const editedWithinSevenDayWindow = !!currentSub &&
+        // Toda alteração de valor ou vencimento em uma assinatura ativa representa uma renovação:
+        // o novo plano começa hoje e o recebimento entra no mês da contratação,
+        // mesmo quando ainda faltam mais de 7 dias para o vencimento anterior.
+        const renewalRegistered = !!currentSub &&
           currentSub.status === "ativa" &&
-          daysToCurrentDue !== null &&
-          daysToCurrentDue >= 0 &&
-          daysToCurrentDue <= 7 &&
           changedValueOrDueDate;
         const { error: subError } = currentSub
           ? await supabase.from("assinaturas").update({
               ...subscriptionPayload,
-              // Fora da janela de 7 dias, preserve o pagamento existente.
-              // Dentro da janela, alterar valor ou vencimento registra a renovação no resumo de Clientes.
-              cobranca_status: editedWithinSevenDayWindow ? "pago" : currentSub.cobranca_status,
-              recebido_em: editedWithinSevenDayWindow ? today() : currentSub.recebido_em
+              cobranca_status: renewalRegistered ? "pago" : currentSub.cobranca_status,
+              recebido_em: renewalRegistered ? today() : currentSub.recebido_em
             }).eq("id", currentSub.id)
           : await supabase.from("assinaturas").insert(subscriptionPayload);
         if (subError) setError("Cliente salvo, mas a assinatura não foi atualizada: " + subError.message);
-        else if (editedWithinSevenDayWindow) setNotice("Renovação registrada no resumo de Clientes: valor e novo vencimento atualizados como recebidos. O Financeiro permanece separado.");
+        else if (renewalRegistered) setNotice("Renovação registrada no resumo de Clientes como recebida hoje. O novo plano começa hoje e o Financeiro permanece separado.");
       }
       setClients((old) => clientIdBeingEdited
         ? old.map((client) => client.id === clientIdBeingEdited ? { ...client, ...data } as Client : client)
