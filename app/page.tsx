@@ -305,20 +305,84 @@ export default function Home() {
           Number(currentSub.valor) !== Number(clientForm.valor) ||
           currentSub.data_vencimento !== clientForm.vencimento
         );
-        // Toda alteração de valor ou vencimento em uma assinatura ativa representa uma renovação:
-        // o novo plano começa hoje e o recebimento entra no mês da contratação,
-        // mesmo quando ainda faltam mais de 7 dias para o vencimento anterior.
+        // Toda alteração de valor ou vencimento em uma assinatura ativa representa uma renovação.
+        // Se o usuário restaurar exatamente o valor e o vencimento anteriores à última alteração,
+        // desfazemos aquela renovação e restauramos também o status/data de recebimento originais.
         const renewalRegistered = !!currentSub &&
           currentSub.status === "ativa" &&
           changedValueOrDueDate;
-        const { error: subError } = currentSub
-          ? await supabase.from("assinaturas").update({
-              ...subscriptionPayload,
-              cobranca_status: renewalRegistered ? "pago" : currentSub.cobranca_status,
-              recebido_em: renewalRegistered ? today() : currentSub.recebido_em
-            }).eq("id", currentSub.id)
-          : await supabase.from("assinaturas").insert(subscriptionPayload);
-        if (subError) setError("Cliente salvo, mas a assinatura não foi atualizada: " + subError.message);
+        let subError: any = null;
+        let renewalReverted = false;
+        if (currentSub && currentSub.status === "ativa" && changedValueOrDueDate) {
+          const { data: pendingHistory, error: historyReadError } = await supabase
+            .from("historico_renovacoes")
+            .select("id,estado_anterior")
+            .eq("assinatura_id", currentSub.id)
+            .eq("status", "pendente")
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (historyReadError) {
+            subError = historyReadError;
+          } else {
+            const previous = pendingHistory?.estado_anterior as Record<string, any> | undefined;
+            const isRestoringPreviousPlan = !!pendingHistory && !!previous &&
+              Number(previous.valor) === Number(clientForm.valor) &&
+              previous.data_vencimento === clientForm.vencimento;
+            if (isRestoringPreviousPlan) {
+              const { error: restoreError } = await supabase.from("assinaturas").update({
+                nome_plano: previous.nome_plano,
+                quantidade_telas: previous.quantidade_telas,
+                valor: previous.valor,
+                periodicidade: previous.periodicidade,
+                data_inicio: previous.data_inicio,
+                data_vencimento: previous.data_vencimento,
+                status: previous.status,
+                cobranca_status: previous.cobranca_status,
+                recebido_em: previous.recebido_em,
+                observacoes: previous.observacoes ?? null
+              }).eq("id", currentSub.id);
+              if (restoreError) subError = restoreError;
+              else {
+                const { error: markError } = await supabase.from("historico_renovacoes")
+                  .update({ status: "revertida", reverted_at: new Date().toISOString() })
+                  .eq("id", pendingHistory.id);
+                if (markError) subError = markError;
+                else renewalReverted = true;
+              }
+            } else {
+              const { error: updateError } = await supabase.from("assinaturas").update({
+                ...subscriptionPayload,
+                cobranca_status: "pago",
+                recebido_em: today()
+              }).eq("id", currentSub.id);
+              if (updateError) subError = updateError;
+              else {
+                const { error: historyError } = await supabase.from("historico_renovacoes").insert({
+                  owner_id: user.id,
+                  empresa_id: companyId,
+                  cliente_id: data.id,
+                  assinatura_id: currentSub.id,
+                  estado_anterior: currentSub,
+                  estado_novo: { ...subscriptionPayload, cobranca_status: "pago", recebido_em: today() },
+                  status: "pendente"
+                });
+                if (historyError) subError = historyError;
+              }
+            }
+          }
+        } else {
+          const result = currentSub
+            ? await supabase.from("assinaturas").update({
+                ...subscriptionPayload,
+                cobranca_status: currentSub.cobranca_status,
+                recebido_em: currentSub.recebido_em
+              }).eq("id", currentSub.id)
+            : await supabase.from("assinaturas").insert(subscriptionPayload);
+          subError = result.error;
+        }
+        if (subError) setError("Cliente salvo, mas a assinatura não foi atualizada corretamente: " + subError.message);
+        else if (renewalReverted) setNotice("Alteração desfeita: valor, vencimento e recebimento anteriores restaurados. O recebimento da renovação foi retirado do resumo de Clientes.");
         else if (renewalRegistered) setNotice("Renovação registrada no resumo de Clientes como recebida hoje. O novo plano começa hoje e o Financeiro permanece separado.");
       }
       setClients((old) => clientIdBeingEdited
