@@ -486,8 +486,12 @@ export default function Home() {
     const durationMonths = namedMonths
       ? Number(namedMonths[1])
       : (monthsByPeriodicity[sub.periodicidade] || 1);
-    // A renovação sempre começa hoje, mesmo se ainda houver dias ou se já estiver vencido.
-    const base = new Date(today() + "T12:00:00");
+    // Mantém a regra original: se renovar antes ou no vencimento,
+    // usa a data de vencimento atual como base; se já venceu, usa hoje.
+    // A duração escolhida é somada a essa data-base.
+    const todayDate = new Date(today() + "T12:00:00");
+    const previousDueDate = new Date(sub.data_vencimento + "T12:00:00");
+    const base = previousDueDate > todayDate ? previousDueDate : todayDate;
     const originalDay = base.getDate();
     base.setDate(1);
     base.setMonth(base.getMonth() + durationMonths);
