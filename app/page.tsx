@@ -689,6 +689,49 @@ export default function Home() {
   const dashboardOverdueClientIds = new Set(dashboardPieClientStatus.filter(({client,sub})=>!dashboardPieNewClientIds.has(client.id)&&sub?.status==="ativa"&&sub.data_vencimento<today()).map(({client})=>client.id));
   const dashboardPieCounted = dashboardActiveClientIds.size+dashboardOverdueClientIds.size+dashboardPieNewClientIds.size;
   const dashboardPieActivePct = dashboardPieCounted ? dashboardActiveClientIds.size/dashboardPieCounted*100 : 0;
+  const currentCalendarMonth = today().slice(0,7) + "-01";
+  const selectedOverviewMonth = `${clientReceivedYear}-${clientReceivedMonth}-01`;
+  const liveMonthlyClientSnapshot = {
+    empresa_id: companyId,
+    reference_month: currentCalendarMonth,
+    total_clientes: clients.filter(client=>client.empresa_id===companyId).length,
+    clientes_ativos: dashboardActiveClientIds.size,
+    clientes_vencidos: dashboardOverdueClientIds.size,
+    clientes_vencendo: clients.filter(client=>client.empresa_id===companyId&&!client.arquivado_em).filter(client=>{
+      const sub=subscriptions.filter(item=>item.cliente_id===client.id).sort((a,b)=>b.data_vencimento.localeCompare(a.data_vencimento))[0];
+      if(!sub||sub.status!=="ativa") return false;
+      const days=Math.ceil((new Date(sub.data_vencimento+"T12:00:00").getTime()-new Date(today()+"T12:00:00").getTime())/86400000);
+      return days>=0&&days<=7;
+    }).length,
+    clientes_novos: dashboardPieNewClientIds.size,
+    clientes_arquivados: clients.filter(client=>client.empresa_id===companyId&&!!client.arquivado_em).length
+  };
+  useEffect(() => {
+    if(!user?.id||!companyId||!clients.length||selectedOverviewMonth!==currentCalendarMonth) return;
+    let cancelled=false;
+    const saveMonthlySnapshot=async()=>{
+      const {data,error}=await supabase.from("historico_clientes_mensal").upsert({
+        ...liveMonthlyClientSnapshot,
+        owner_id:user.id,
+        captured_at:new Date().toISOString()
+      },{onConflict:"empresa_id,reference_month"}).select("empresa_id,reference_month,total_clientes,clientes_ativos,clientes_vencidos,clientes_vencendo,clientes_novos,clientes_arquivados,captured_at").single();
+      if(!cancelled&&error) setError("Não foi possível salvar o histórico mensal de clientes: "+error.message);
+      else if(!cancelled&&data) setMonthlyClientHistory(old=>[...old.filter(item=>!(item.empresa_id===data.empresa_id&&item.reference_month===data.reference_month)),data as MonthlyClientHistory]);
+    };
+    void saveMonthlySnapshot();
+    return ()=>{cancelled=true;};
+  },[user?.id,companyId,clients,subscriptions,clientReceivedYear,clientReceivedMonth]);
+  const selectedMonthlySnapshot = monthlyClientHistory
+    .filter(item=>item.empresa_id===companyId&&item.reference_month<=selectedOverviewMonth)
+    .sort((a,b)=>b.reference_month.localeCompare(a.reference_month))[0] || null;
+  const selectedMonthHasExactSnapshot = monthlyClientHistory.some(item=>item.empresa_id===companyId&&item.reference_month===selectedOverviewMonth);
+  const useLiveOverviewCounts = selectedOverviewMonth===currentCalendarMonth;
+  const overviewTotalClients = useLiveOverviewCounts ? liveMonthlyClientSnapshot.total_clientes : selectedMonthlySnapshot?.total_clientes ?? 0;
+  const overviewActiveClients = useLiveOverviewCounts ? liveMonthlyClientSnapshot.clientes_ativos : selectedMonthlySnapshot?.clientes_ativos ?? 0;
+  const overviewOverdueClients = useLiveOverviewCounts ? liveMonthlyClientSnapshot.clientes_vencidos : selectedMonthlySnapshot?.clientes_vencidos ?? 0;
+  const overviewNewClients = useLiveOverviewCounts ? liveMonthlyClientSnapshot.clientes_novos : selectedMonthlySnapshot?.clientes_novos ?? 0;
+  const overviewCountsAvailable = useLiveOverviewCounts || selectedMonthHasExactSnapshot || !!selectedMonthlySnapshot;
+
   const dashboardPieOverduePct = dashboardPieCounted ? dashboardOverdueClientIds.size/dashboardPieCounted*100 : 0;
   const dashboardPieNewPct = dashboardPieCounted ? dashboardPieNewClientIds.size/dashboardPieCounted*100 : 0;
   // Âncoras posicionadas conforme o modelo visual: verde à esquerda/abaixo,
