@@ -24,6 +24,7 @@ type Expense = {
   valor: number; data_vencimento: string | null; data_pagamento: string | null; created_at?: string;
   forma_pagamento: string | null; status: string; observacoes: string | null;
 };
+type MonthlyClientHistory = { empresa_id: string; reference_month: string; total_clientes: number; clientes_ativos: number; clientes_vencidos: number; clientes_vencendo: number; clientes_novos: number; clientes_arquivados: number; captured_at: string };
 type Subscription = {
   id: string; cliente_id: string; nome_plano: string; quantidade_telas: number;
   valor: number; periodicidade: string; data_vencimento: string; status: string;
@@ -73,6 +74,7 @@ export default function Home() {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
+  const [monthlyClientHistory, setMonthlyClientHistory] = useState<MonthlyClientHistory[]>([]);
   const [clientReceivedMode, setClientReceivedMode] = useState<"mensal" | "anual" | "todos">("mensal");
   const [clientReceivedMonth, setClientReceivedMonth] = useState(String(new Date().getMonth()+1).padStart(2,"0"));
   const [clientReceivedYear, setClientReceivedYear] = useState(String(new Date().getFullYear()));
@@ -188,14 +190,15 @@ export default function Home() {
     setError("");
     setRefreshing(true);
     try {
-      const [c, cl, p, e, s] = await Promise.all([
+      const [c, cl, p, e, s, history] = await Promise.all([
         supabase.from("empresas").select("id,nome,tipo").order("nome"),
         supabase.from("clientes").select("id,empresa_id,nome,indicacao,mac,servidor,aplicativo,valor_aplicativo,chave,tv,observacoes,app_vencimento,app_vencimento2,status,arquivado_em,created_at").order("nome"),
         supabase.from("pagamentos").select("id,empresa_id,cliente_id,categoria,valor,data_vencimento,data_pagamento,forma_pagamento,status,descricao,observacoes,created_at").order("created_at", { ascending: false }),
         supabase.from("despesas").select("id,empresa_id,descricao,categoria,valor,data_vencimento,data_pagamento,forma_pagamento,status,observacoes,created_at").order("created_at", { ascending: false }),
-        supabase.from("assinaturas").select("id,cliente_id,nome_plano,quantidade_telas,valor,periodicidade,data_vencimento,status,cobranca_status,recebido_em").order("data_vencimento")
+        supabase.from("assinaturas").select("id,cliente_id,nome_plano,quantidade_telas,valor,periodicidade,data_vencimento,status,cobranca_status,recebido_em").order("data_vencimento"),
+        supabase.from("historico_clientes_mensal").select("empresa_id,reference_month,total_clientes,clientes_ativos,clientes_vencidos,clientes_vencendo,clientes_novos,clientes_arquivados,captured_at").order("reference_month")
       ]);
-      const firstError = c.error || cl.error || p.error || e.error || s.error;
+      const firstError = c.error || cl.error || p.error || e.error || s.error || history.error;
       if (firstError) {
         setError("Não foi possível carregar todos os dados: " + firstError.message);
         return false;
@@ -207,6 +210,7 @@ export default function Home() {
       setPayments((p.data ?? []) as Payment[]);
       setExpenses((e.data ?? []) as Expense[]);
       setSubscriptions((s.data ?? []) as Subscription[]);
+      setMonthlyClientHistory((history.data ?? []) as MonthlyClientHistory[]);
       return true;
     } catch (err) {
       setError("Falha ao atualizar os dados. Verifique sua conexão e tente novamente.");
