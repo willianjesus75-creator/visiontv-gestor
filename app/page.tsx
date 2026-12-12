@@ -104,6 +104,7 @@ export default function Home() {
   const [paymentForm, setPaymentForm] = useState({ categoria: "", descricao: "", valor: "", data_vencimento: "", data_pagamento: today(), forma_pagamento: "pix", status: "pago", observacoes: "" });
   const [expenseForm, setExpenseForm] = useState({ descricao: "", categoria: "", valor: "", data_vencimento: "", data_pagamento: "", forma_pagamento: "pix", status: "pendente", observacoes: "" });
   const [showClientForm, setShowClientForm] = useState(false);
+  const [clientActionTarget, setClientActionTarget] = useState<Client | null>(null);
   const [editingClient, setEditingClient] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState("todos");
   const [appFilter, setAppFilter] = useState("todos");
@@ -529,9 +530,23 @@ export default function Home() {
   }
 
   async function deleteClient(client: Client) {
-    if (!confirm("Excluir este cliente e os registros vinculados a ele?")) return;
+    if (!confirm("Excluir permanentemente este cliente e os registros vinculados a ele? Esta ação não poderá ser desfeita.")) return;
+    setBusy(true); setError(""); setNotice("");
     const { error } = await supabase.from("clientes").delete().eq("id", client.id);
-    if (error) setError(error.message); else { setClients((old) => old.filter((x) => x.id !== client.id)); setNotice("Cliente excluído."); }
+    if (error) setError(error.message);
+    else { setClients((old) => old.filter((x) => x.id !== client.id)); setNotice("Cliente excluído permanentemente."); }
+    setClientActionTarget(null); setBusy(false);
+  }
+
+  async function archiveClient(client: Client) {
+    setBusy(true); setError(""); setNotice("");
+    const { error } = await supabase.from("clientes").update({ arquivado_em: today() }).eq("id", client.id);
+    if (error) setError("Não foi possível arquivar o cliente: " + error.message);
+    else {
+      setClients((old) => old.map((item) => item.id === client.id ? { ...item, arquivado_em: today() } : item));
+      setNotice("Cliente arquivado. Você poderá localizá-lo no card Arquivados.");
+    }
+    setClientActionTarget(null); setBusy(false);
   }
   async function deleteFinance(table: "pagamentos" | "despesas", id: string) {
     if (!confirm("Deseja excluir este lançamento?")) return;
@@ -560,7 +575,7 @@ export default function Home() {
       const days = sub
         ? Math.ceil((new Date(sub.data_vencimento + "T12:00:00").getTime() - new Date(today() + "T12:00:00").getTime()) / 86400000)
         : null;
-      const status = days !== null && days <= -10
+      const status = client.arquivado_em || (days !== null && days <= -10)
         ? "arquivado"
         : days === null
           ? "sem_assinatura"
@@ -607,7 +622,7 @@ export default function Home() {
   const clientStatusCounts = useMemo(() => {
     const base = clients.filter(c => c.empresa_id === companyId);
     const daysFor = (c: Client) => { const s = subscriptions.filter(x=>x.cliente_id===c.id).sort((a,b)=>b.data_vencimento.localeCompare(a.data_vencimento))[0]; return s ? Math.ceil((new Date(s.data_vencimento+"T12:00:00").getTime()-new Date(today()+"T12:00:00").getTime())/86400000) : null; };
-    return { total:base.length, archived:base.filter(c=>{const days=daysFor(c);return days!==null&&days<=-10;}).length, due:base.filter(c=>{const days=daysFor(c);return days!==null&&days>=0&&days<=7;}).length, overdue:base.filter(c=>{const days=daysFor(c);return days!==null&&days<0&&days>-10;}).length, active:base.filter(c=>{const days=daysFor(c);return days===null||days>7;}).length };
+    return { total:base.length, archived:base.filter(c=>{const days=daysFor(c);return !!c.arquivado_em||(days!==null&&days<=-10);}).length, due:base.filter(c=>{const days=daysFor(c);return days!==null&&days>=0&&days<=7;}).length, overdue:base.filter(c=>{const days=daysFor(c);return days!==null&&days<0&&days>-10;}).length, active:base.filter(c=>{const days=daysFor(c);return days===null||days>7;}).length };
   }, [clients, subscriptions, companyId]);
   const clientPercent = (n:number) => clientStatusCounts.total ? (n/clientStatusCounts.total*100).toFixed(1).replace(".",",")+"%" : "0,0%";
   const pagedClients = useMemo(() => {
@@ -939,7 +954,7 @@ export default function Home() {
                       <td className="px-3 py-3 whitespace-nowrap font-bold text-emerald-400">{sub?money(sub.valor):"—"}</td>
                       <td className="px-3 py-3 whitespace-nowrap">{sub?new Date(sub.data_vencimento+"T12:00:00").toLocaleDateString("pt-BR"):"—"}</td>
                       <td className="px-3 py-3 text-center align-middle"><span className={`inline-flex whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold ${!sub?"bg-slate-800 text-slate-300":days!<0?"bg-rose-950 text-rose-300":days!<=7?"bg-amber-950 text-amber-300":"bg-emerald-950 text-emerald-300"}`}>{status}</span></td>
-                      <td className="px-2 py-3 whitespace-nowrap"><div className="flex items-center justify-center gap-1.5"><button title="Editar cliente" aria-label="Editar cliente" onClick={()=>editClient(c)} className="shrink-0 rounded-lg border border-sky-400/25 bg-sky-500/10 p-1.5 text-sky-300 transition hover:border-sky-400/60 hover:bg-sky-500/20"><Pencil size={15}/></button><button title="Renovar cliente" aria-label="Renovar cliente" onClick={()=>void renewClient(c)} disabled={busy} className="shrink-0 rounded-lg border border-emerald-400/25 bg-emerald-500/10 p-1.5 text-emerald-300 transition hover:border-emerald-400/60 hover:bg-emerald-500/20 disabled:opacity-40"><RefreshCw size={15}/></button><button title="Excluir cliente" aria-label="Excluir cliente" onClick={()=>void deleteClient(c)} className="shrink-0 rounded-lg border border-rose-400/25 bg-rose-500/10 p-1.5 text-rose-300 transition hover:border-rose-400/60 hover:bg-rose-500/20"><Trash2 size={15}/></button></div></td>
+                      <td className="px-2 py-3 whitespace-nowrap"><div className="flex items-center justify-center gap-1.5"><button title="Editar cliente" aria-label="Editar cliente" onClick={()=>editClient(c)} className="shrink-0 rounded-lg border border-sky-400/25 bg-sky-500/10 p-1.5 text-sky-300 transition hover:border-sky-400/60 hover:bg-sky-500/20"><Pencil size={15}/></button><button title="Renovar cliente" aria-label="Renovar cliente" onClick={()=>void renewClient(c)} disabled={busy} className="shrink-0 rounded-lg border border-emerald-400/25 bg-emerald-500/10 p-1.5 text-emerald-300 transition hover:border-emerald-400/60 hover:bg-emerald-500/20 disabled:opacity-40"><RefreshCw size={15}/></button><button title="Excluir cliente" aria-label="Excluir cliente" onClick={()=>statusFilter==="proximo"||statusFilter==="vencido"?setClientActionTarget(c):void deleteClient(c)} className="shrink-0 rounded-lg border border-rose-400/25 bg-rose-500/10 p-1.5 text-rose-300 transition hover:border-rose-400/60 hover:bg-rose-500/20"><Trash2 size={15}/></button></div></td>
                     </tr>
                     {showClientForm && editingClient === c.id && <tr><td colSpan={9} className="p-4"><form onSubmit={addClient} className="w-full rounded-2xl border border-[#344b68] bg-[#0b192b] p-6 shadow-lg shadow-black/20">
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
@@ -1030,6 +1045,7 @@ export default function Home() {
           </>}
         </div>
       </section>
+      {clientActionTarget&&<div className="fixed inset-0 z-50 grid place-items-center bg-black/75 p-4"><div role="dialog" aria-modal="true" aria-labelledby="client-action-title" className="w-full max-w-md rounded-2xl border border-[#344b68] bg-[#0b192b] p-5 shadow-2xl"><div className="mb-4 flex items-center justify-between"><h3 id="client-action-title" className="text-lg font-bold text-white">O que deseja fazer?</h3><button type="button" disabled={busy} onClick={()=>setClientActionTarget(null)} className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white"><X size={18}/></button></div><p className="mb-5 text-sm text-slate-300">Cliente: <strong className="text-white">{clientActionTarget.nome}</strong></p><div className="grid gap-3"><button type="button" disabled={busy} onClick={()=>void archiveClient(clientActionTarget)} className="flex items-center gap-3 rounded-xl border border-amber-400/30 bg-amber-500/10 p-4 text-left text-amber-200 transition hover:bg-amber-500/20 disabled:opacity-50"><Archive size={21}/><span><strong className="block">Arquivar</strong><span className="mt-1 block text-xs text-amber-100/70">Retira dos cards Vencendo e Vencidos. O cadastro continua salvo e poderá ser recuperado.</span></span></button><button type="button" disabled={busy} onClick={()=>void deleteClient(clientActionTarget)} className="flex items-center gap-3 rounded-xl border border-rose-400/30 bg-rose-500/10 p-4 text-left text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-50"><Trash2 size={21}/><span><strong className="block">Excluir permanentemente</strong><span className="mt-1 block text-xs text-rose-100/70">Apaga o cadastro do cliente. Esta ação não poderá ser desfeita.</span></span></button></div><div className="mt-5 flex justify-end"><button type="button" disabled={busy} onClick={()=>setClientActionTarget(null)} className="rounded-xl border border-[#344b68] px-4 py-2 text-sm text-slate-300 hover:bg-white/5 disabled:opacity-50">Cancelar</button></div></div></div>}
       {showCompanyForm&&<div className="fixed inset-0 z-40 grid place-items-center bg-black/70 p-4"><form onSubmit={addCompany} className="w-full max-w-md rounded-2xl border border-line bg-panel p-5"><div className="mb-4 flex items-center justify-between"><h3 className="font-semibold">{editingCompanyId ? "Editar empresa" : "Cadastrar empresa"}</h3><button type="button" onClick={()=>{setShowCompanyForm(false);setEditingCompanyId(null);setCompanyName("");}}><X size={18}/></button></div><label className="block text-sm text-slate-300">Nome da empresa<input required value={companyName} onChange={e=>setCompanyName(e.target.value)} className={inputClass+" mt-2"}/></label><div className="mt-4 flex justify-end gap-2"><button type="button" onClick={()=>{setShowCompanyForm(false);setEditingCompanyId(null);setCompanyName("");}} className="rounded-xl border border-line px-4 py-2 text-sm">Cancelar</button><button disabled={busy} className="rounded-xl bg-[#ed1c35] px-4 py-2 text-sm font-semibold">Salvar</button></div></form></div>}
     </main>
   );
