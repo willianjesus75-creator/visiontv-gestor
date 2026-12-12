@@ -476,17 +476,29 @@ export default function Home() {
   async function renewClient(client: Client) {
     const sub = getLatestClientSubscription(client.id);
     if (!sub) { setError("Cadastre uma assinatura antes de renovar."); return; }
-    const todayDate = new Date(today() + "T12:00:00");
-    const previousDueDate = new Date(sub.data_vencimento + "T12:00:00");
-    const base = previousDueDate > todayDate ? previousDueDate : todayDate;
+    // Prioriza a duração escrita no nome do plano (inclui planos de 2 meses);
+    // se não encontrar, usa a periodicidade salva na assinatura.
+    const planText = String(sub.nome_plano || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+    const namedMonths = planText.match(/(1|2|3|6|12)\\s*mes/);
+    const monthsByPeriodicity: Record<string, number> = {
+      mensal: 1, bimestral: 2, trimestral: 3, semestral: 6, anual: 12
+    };
+    const durationMonths = namedMonths
+      ? Number(namedMonths[1])
+      : (monthsByPeriodicity[sub.periodicidade] || 1);
+    // A renovação sempre começa hoje, mesmo se ainda houver dias ou se já estiver vencido.
+    const base = new Date(today() + "T12:00:00");
     const originalDay = base.getDate();
     base.setDate(1);
-    base.setMonth(base.getMonth() + 1);
-    const lastDayOfNextMonth = new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate();
-    base.setDate(Math.min(originalDay, lastDayOfNextMonth));
+    base.setMonth(base.getMonth() + durationMonths);
+    const lastDayOfTargetMonth = new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate();
+    base.setDate(Math.min(originalDay, lastDayOfTargetMonth));
     const due = base.getFullYear()+"-"+String(base.getMonth()+1).padStart(2,"0")+"-"+String(base.getDate()).padStart(2,"0");
     setBusy(true); setError("");
-    const { error: subscriptionError } = await supabase.from("assinaturas").update({data_vencimento:due,status:"ativa",cobranca_status:"pago",recebido_em:today()}).eq("id",sub.id);
+    const { error: subscriptionError } = await supabase.from("assinaturas").update({
+      data_inicio: today(), data_vencimento: due, status:"ativa",
+      cobranca_status:"pago", recebido_em:today()
+    }).eq("id",sub.id);
     if (subscriptionError) { setError(subscriptionError.message); setBusy(false); return; }
     if (client.arquivado_em) {
       const { error: clientError } = await supabase.from("clientes").update({arquivado_em:null,status:"ativo"}).eq("id",client.id);
@@ -495,7 +507,7 @@ export default function Home() {
         await loadData(); setBusy(false); return;
       }
     }
-    setNotice("Renovação concluída. O cliente voltou à lista normal e o próximo vencimento foi definido para 30 dias a partir de hoje.");
+    setNotice("Renovação concluída. O novo prazo de "+durationMonths+" "+(durationMonths === 1 ? "mês" : "meses")+" começa hoje, com vencimento em "+formatDate(due)+".");
     await loadData(); setBusy(false);
   }
   async function toggleSubscriptionReceipt(client: Client) {
