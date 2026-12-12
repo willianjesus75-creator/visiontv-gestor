@@ -671,7 +671,7 @@ export default function Home() {
   })();
   const dashboardPieClients = clients.filter(client=>client.empresa_id===companyId&&!client.arquivado_em);
   // O número central acompanha o cartão "Total clientes cadastrados", inclusive arquivados.
-  const dashboardPieTotal = clients.filter(client=>client.empresa_id===companyId).length;
+  const dashboardPieTotal = overviewCountsAvailable ? overviewTotalClients : clients.filter(client=>client.empresa_id===companyId).length;
   const dashboardPieNewClientIds = new Set(dashboardPieClients.filter(client=>{
     const created=(client.created_at||"").slice(0,10);
     const localCreated=created ? new Date(client.created_at as string).toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"}) : "";
@@ -683,31 +683,40 @@ export default function Home() {
   const dashboardPieClientStatus = dashboardPieClients.map(client=>{
     const clientSubs=subscriptions.filter(item=>item.cliente_id===client.id).sort((a,b)=>b.data_vencimento.localeCompare(a.data_vencimento));
     const sub=clientSubs[0];
-    return {client,sub};
+    const days=sub?Math.ceil((new Date(sub.data_vencimento+"T12:00:00").getTime()-new Date(today()+"T12:00:00").getTime())/86400000):null;
+    return {client,sub,days};
   });
-  const dashboardActiveClientIds = new Set(dashboardPieClientStatus.filter(({client,sub})=>!dashboardPieNewClientIds.has(client.id)&&sub?.status==="ativa"&&sub.data_vencimento>=today()).map(({client})=>client.id));
-  const dashboardOverdueClientIds = new Set(dashboardPieClientStatus.filter(({client,sub})=>!dashboardPieNewClientIds.has(client.id)&&sub?.status==="ativa"&&sub.data_vencimento<today()).map(({client})=>client.id));
-  const dashboardPieCounted = dashboardActiveClientIds.size+dashboardOverdueClientIds.size+dashboardPieNewClientIds.size;
-  const dashboardPieActivePct = dashboardPieCounted ? dashboardActiveClientIds.size/dashboardPieCounted*100 : 0;
+  const dashboardActiveClientIds = new Set(dashboardPieClientStatus.filter(({client,sub,days})=>!dashboardPieNewClientIds.has(client.id)&&sub?.status==="ativa"&&days!==null&&days>=0).map(({client})=>client.id));
+  const dashboardOverdueClientIds = new Set(dashboardPieClientStatus.filter(({client,sub,days})=>!dashboardPieNewClientIds.has(client.id)&&sub?.status==="ativa"&&days!==null&&days<0&&days>-10).map(({client})=>client.id));
+  const liveCurrentMonthNewClients = dashboardPieClients.filter(client=>{
+    const created=(client.created_at||"").slice(0,10);
+    const localCreated=created?new Date(client.created_at as string).toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"}):"";
+    return localCreated.slice(0,7)===today().slice(0,7)&&localCreated>="2026-11-26";
+  }).length;
+  const dashboardPieCounted = dashboardActiveClientIds.size+dashboardOverdueClientIds.size+(useLiveOverviewCounts?liveCurrentMonthNewClients:overviewNewClients);
+  const dashboardPieActiveCount = useLiveOverviewCounts?dashboardActiveClientIds.size:overviewActiveClients;
+  const dashboardPieOverdueCount = useLiveOverviewCounts?dashboardOverdueClientIds.size:overviewOverdueClients;
+  const dashboardPieNewCount = useLiveOverviewCounts?liveCurrentMonthNewClients:overviewNewClients;
+  const dashboardPieActivePct = dashboardPieCounted ? dashboardPieActiveCount/dashboardPieCounted*100 : 0;
   const currentCalendarMonth = today().slice(0,7) + "-01";
   const selectedOverviewMonth = `${clientReceivedYear}-${clientReceivedMonth}-01`;
   const liveMonthlyClientSnapshot = {
     empresa_id: companyId,
     reference_month: currentCalendarMonth,
     total_clientes: clients.filter(client=>client.empresa_id===companyId).length,
-    clientes_ativos: dashboardActiveClientIds.size,
-    clientes_vencidos: dashboardOverdueClientIds.size,
+    clientes_ativos: dashboardPieClientStatus.filter(({sub,days})=>sub?.status==="ativa"&&days!==null&&days>=0).length,
+    clientes_vencidos: dashboardPieClientStatus.filter(({sub,days})=>sub?.status==="ativa"&&days!==null&&days<0&&days>-10).length,
     clientes_vencendo: clients.filter(client=>client.empresa_id===companyId&&!client.arquivado_em).filter(client=>{
       const sub=subscriptions.filter(item=>item.cliente_id===client.id).sort((a,b)=>b.data_vencimento.localeCompare(a.data_vencimento))[0];
       if(!sub||sub.status!=="ativa") return false;
       const days=Math.ceil((new Date(sub.data_vencimento+"T12:00:00").getTime()-new Date(today()+"T12:00:00").getTime())/86400000);
       return days>=0&&days<=7;
     }).length,
-    clientes_novos: dashboardPieNewClientIds.size,
+    clientes_novos: liveCurrentMonthNewClients,
     clientes_arquivados: clients.filter(client=>client.empresa_id===companyId&&!!client.arquivado_em).length
   };
   useEffect(() => {
-    if(!user?.id||!companyId||!clients.length||selectedOverviewMonth!==currentCalendarMonth) return;
+    if(!user?.id||!companyId) return;
     let cancelled=false;
     const saveMonthlySnapshot=async()=>{
       const {data,error}=await supabase.from("historico_clientes_mensal").upsert({
@@ -720,7 +729,7 @@ export default function Home() {
     };
     void saveMonthlySnapshot();
     return ()=>{cancelled=true;};
-  },[user?.id,companyId,clients,subscriptions,clientReceivedYear,clientReceivedMonth]);
+  },[user?.id,companyId,clients,subscriptions]);
   const selectedMonthlySnapshot = monthlyClientHistory
     .filter(item=>item.empresa_id===companyId&&item.reference_month<=selectedOverviewMonth)
     .sort((a,b)=>b.reference_month.localeCompare(a.reference_month))[0] || null;
@@ -864,9 +873,9 @@ export default function Home() {
             <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-5">
               <article className="rounded-2xl border border-sky-500/50 bg-gradient-to-br from-[#073c70] to-[#101a2c] p-5 min-h-[126px] shadow-lg shadow-sky-950/20"><div className="flex items-center gap-3"><CreditCard className="text-sky-200" size={22}/><div className="min-w-0"><p className="text-sm font-semibold text-sky-100">Valor total recebido</p><p className="mt-2 text-2xl font-extrabold text-white">{money(clientReceived)}</p></div></div></article>
               <article className="rounded-2xl border border-amber-500/50 bg-gradient-to-br from-[#4a2b08] to-[#1c1720] p-5 min-h-[126px] shadow-lg shadow-amber-950/20"><div className="flex items-center gap-3"><Users className="text-amber-200" size={28}/><div className="min-w-0"><p className="text-sm font-semibold text-amber-100">Resumo dos clientes</p><p className="mt-1 text-sm text-amber-100/90">Valor em aberto</p><p className="text-2xl font-extrabold text-amber-300">{money(clientOpen)}</p></div></div></article>
-              <article className="rounded-2xl border border-slate-500/70 bg-gradient-to-br from-slate-800/80 to-slate-950 p-5 min-h-[126px] shadow-lg shadow-slate-950/30"><div className="flex items-center gap-3"><Users className="text-slate-200" size={28}/><div><p className="text-sm font-semibold text-slate-200">Total clientes cadastrados</p><p className="mt-2 text-2xl font-extrabold text-white">{clients.filter(c=>c.empresa_id===companyId).length}</p></div></div></article>
-              <article className="rounded-2xl border border-emerald-500/50 bg-gradient-to-br from-[#064c46] to-[#0c1b25] p-5 min-h-[126px] shadow-lg shadow-emerald-950/20"><div className="flex items-center gap-3"><Activity className="text-emerald-200" size={28}/><div><p className="text-sm font-semibold text-emerald-100">Clientes ativos</p><p className="mt-2 text-2xl font-extrabold text-white">{clientSubscriptions.filter(sub=>sub.data_vencimento>=today() && sub.status==="ativa").length}</p></div></div></article>
-              <article className="rounded-2xl border border-rose-500/50 bg-gradient-to-br from-[#541323] to-[#17121d] p-5 min-h-[126px] shadow-lg shadow-rose-950/20"><div className="flex items-center gap-3"><CalendarDays className="text-rose-200" size={28}/><div><p className="text-sm font-semibold text-rose-100">Clientes vencidos</p><p className="mt-2 text-2xl font-extrabold text-white">{clientSubscriptions.filter(sub=>sub.data_vencimento<today()).length}</p></div></div></article>
+              <article className="rounded-2xl border border-slate-500/70 bg-gradient-to-br from-slate-800/80 to-slate-950 p-5 min-h-[126px] shadow-lg shadow-slate-950/30"><div className="flex items-center gap-3"><Users className="text-slate-200" size={28}/><div><p className="text-sm font-semibold text-slate-200">Total clientes cadastrados</p><p className="mt-2 text-2xl font-extrabold text-white">{overviewCountsAvailable?overviewTotalClients:clients.filter(c=>c.empresa_id===companyId).length}</p></div></div></article>
+              <article className="rounded-2xl border border-emerald-500/50 bg-gradient-to-br from-[#064c46] to-[#0c1b25] p-5 min-h-[126px] shadow-lg shadow-emerald-950/20"><div className="flex items-center gap-3"><Activity className="text-emerald-200" size={28}/><div><p className="text-sm font-semibold text-emerald-100">Clientes ativos</p><p className="mt-2 text-2xl font-extrabold text-white">{overviewCountsAvailable?overviewActiveClients:clientSubscriptions.filter(sub=>sub.data_vencimento>=today() && sub.status==="ativa").length}</p></div></div></article>
+              <article className="rounded-2xl border border-rose-500/50 bg-gradient-to-br from-[#541323] to-[#17121d] p-5 min-h-[126px] shadow-lg shadow-rose-950/20"><div className="flex items-center gap-3"><CalendarDays className="text-rose-200" size={28}/><div><p className="text-sm font-semibold text-rose-100">Clientes vencidos</p><p className="mt-2 text-2xl font-extrabold text-white">{overviewCountsAvailable?overviewOverdueClients:clientSubscriptions.filter(sub=>sub.data_vencimento<today()).length}</p></div></div></article>
             </div>
 
             <div className="mt-4 grid gap-4 xl:grid-cols-[1.6fr_1fr]">
@@ -876,11 +885,11 @@ export default function Home() {
                 <div className="my-5 border-t border-white/10"/>
                 <div className="mb-4"><h3 className="font-bold text-white">Resumo dos clientes</h3><p className="text-xs text-slate-400">Situação dos clientes no período selecionado.</p></div>
                 <div className="flex flex-col items-center justify-center gap-6 lg:flex-row lg:justify-around">
-                  <div className="flex w-full items-center justify-center"><div className="relative h-[270px] w-full max-w-[430px]"><div className="absolute left-1/2 top-1/2 h-44 w-44 -translate-x-1/2 -translate-y-1/2 rounded-full" role="img" aria-label={`Distribuição: ${dashboardActiveClientIds.size} ativos, ${dashboardPieNewClientIds.size} novos e ${dashboardOverdueClientIds.size} vencidos`} style={{background:`conic-gradient(#f43f5e 0% ${dashboardPieOverduePct}%, #0ea5e9 ${dashboardPieOverduePct}% ${dashboardPieOverduePct+dashboardPieNewPct}%, #00e676 ${dashboardPieOverduePct+dashboardPieNewPct}% 100%)`}}><div className="absolute inset-[18%] grid place-items-center rounded-full bg-[#050b14]"><div className="text-center"><p className="text-xs text-slate-300">Total</p><p className="text-3xl font-extrabold text-white">{dashboardPieTotal}</p></div></div></div><svg viewBox="0 0 430 270" className="absolute inset-0 h-full w-full" aria-hidden="true">{dashboardActiveClientIds.size>0&&<><path d={`M ${pieActivePoint.x} ${pieActivePoint.y} L 82 135 L 20 135`} fill="none" stroke="#00e676" strokeWidth="1.8"/><circle cx={pieActivePoint.x} cy={pieActivePoint.y} r="3" fill="#00e676"/></>}{dashboardPieNewClientIds.size>0&&<><path d={`M ${pieNewPoint.x} ${pieNewPoint.y} L 348 135 L 410 135`} fill="none" stroke="#0ea5e9" strokeWidth="1.8"/><circle cx={pieNewPoint.x} cy={pieNewPoint.y} r="3" fill="#0ea5e9"/></>}{dashboardOverdueClientIds.size>0&&<><path d={`M ${pieOverduePoint.x} ${pieOverduePoint.y} L 250 25 L 305 25`} fill="none" stroke="#f43f5e" strokeWidth="1.8"/><circle cx={pieOverduePoint.x} cy={pieOverduePoint.y} r="3" fill="#f43f5e"/></>}</svg><div className="absolute left-0 top-[112px] text-left"><p className="text-lg font-extrabold text-emerald-300">{dashboardPieActivePct.toFixed(1).replace(".",",")}%</p><p className="text-xs text-slate-200">Ativos ({dashboardActiveClientIds.size})</p></div>{dashboardPieNewClientIds.size>0&&<div className="absolute right-0 top-[112px] text-right"><p className="text-lg font-extrabold text-sky-300">{dashboardPieNewPct.toFixed(1).replace(".",",")}%</p><p className="text-xs text-slate-200">Novos ({dashboardPieNewClientIds.size})</p></div>}{dashboardOverdueClientIds.size>0&&<div className="absolute left-[70%] top-0 -translate-x-1/2 text-center"><p className="text-lg font-extrabold text-rose-300">{dashboardPieOverduePct.toFixed(1).replace(".",",")}%</p><p className="text-xs text-slate-200">Vencidos ({dashboardOverdueClientIds.size})</p></div>}</div></div>
+                  <div className="flex w-full items-center justify-center"><div className="relative h-[270px] w-full max-w-[430px]"><div className="absolute left-1/2 top-1/2 h-44 w-44 -translate-x-1/2 -translate-y-1/2 rounded-full" role="img" aria-label={`Distribuição: ${dashboardPieActiveCount} ativos, ${dashboardPieNewCount} novos e ${dashboardPieOverdueCount} vencidos`} style={{background:`conic-gradient(#f43f5e 0% ${dashboardPieOverduePct}%, #0ea5e9 ${dashboardPieOverduePct}% ${dashboardPieOverduePct+dashboardPieNewPct}%, #00e676 ${dashboardPieOverduePct+dashboardPieNewPct}% 100%)`}}><div className="absolute inset-[18%] grid place-items-center rounded-full bg-[#050b14]"><div className="text-center"><p className="text-xs text-slate-300">Total</p><p className="text-3xl font-extrabold text-white">{dashboardPieTotal}</p></div></div></div><svg viewBox="0 0 430 270" className="absolute inset-0 h-full w-full" aria-hidden="true">{dashboardPieActiveCount>0&&<><path d={`M ${pieActivePoint.x} ${pieActivePoint.y} L 82 135 L 20 135`} fill="none" stroke="#00e676" strokeWidth="1.8"/><circle cx={pieActivePoint.x} cy={pieActivePoint.y} r="3" fill="#00e676"/></>}{dashboardPieNewCount>0&&<><path d={`M ${pieNewPoint.x} ${pieNewPoint.y} L 348 135 L 410 135`} fill="none" stroke="#0ea5e9" strokeWidth="1.8"/><circle cx={pieNewPoint.x} cy={pieNewPoint.y} r="3" fill="#0ea5e9"/></>}{dashboardPieOverdueCount>0&&<><path d={`M ${pieOverduePoint.x} ${pieOverduePoint.y} L 250 25 L 305 25`} fill="none" stroke="#f43f5e" strokeWidth="1.8"/><circle cx={pieOverduePoint.x} cy={pieOverduePoint.y} r="3" fill="#f43f5e"/></>}</svg><div className="absolute left-0 top-[112px] text-left"><p className="text-lg font-extrabold text-emerald-300">{dashboardPieActivePct.toFixed(1).replace(".",",")}%</p><p className="text-xs text-slate-200">Ativos ({dashboardPieActiveCount})</p></div>{dashboardPieNewCount>0&&<div className="absolute right-0 top-[112px] text-right"><p className="text-lg font-extrabold text-sky-300">{dashboardPieNewPct.toFixed(1).replace(".",",")}%</p><p className="text-xs text-slate-200">Novos ({dashboardPieNewCount})</p></div>}{dashboardPieOverdueCount>0&&<div className="absolute left-[70%] top-0 -translate-x-1/2 text-center"><p className="text-lg font-extrabold text-rose-300">{dashboardPieOverduePct.toFixed(1).replace(".",",")}%</p><p className="text-xs text-slate-200">Vencidos ({dashboardPieOverdueCount})</p></div>}</div></div>
                   <div className="grid w-full max-w-sm gap-3">
-                    <div className="flex items-center justify-between rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3"><span className="flex items-center gap-2 text-sm font-semibold text-emerald-200"><i className="h-3 w-3 rounded-full bg-emerald-400"/>Clientes ativos</span><strong className="text-xl text-white">{dashboardActiveClientIds.size}<span className="ml-2 text-xs text-emerald-200/80">{dashboardPieActivePct.toFixed(1).replace(".",",")}%</span></strong></div>
-                    {dashboardPieNewClientIds.size>0&&<div className="flex items-center justify-between rounded-xl border border-sky-500/40 bg-sky-500/10 p-3"><span className="flex items-center gap-2 text-sm font-semibold text-sky-200"><i className="h-3 w-3 rounded-full bg-sky-400"/>Novos clientes (no mês)</span><strong className="text-xl text-white">{dashboardPieNewClientIds.size}<span className="ml-2 text-xs text-sky-200/80">{dashboardPieNewPct.toFixed(1).replace(".",",")}%</span></strong></div>}
-                    {dashboardOverdueClientIds.size>0&&<div className="flex items-center justify-between rounded-xl border border-rose-500/40 bg-rose-500/10 p-3"><span className="flex items-center gap-2 text-sm font-semibold text-rose-200"><i className="h-3 w-3 rounded-full bg-rose-400"/>Clientes vencidos</span><strong className="text-xl text-white">{dashboardOverdueClientIds.size}<span className="ml-2 text-xs text-rose-200/80">{dashboardPieOverduePct.toFixed(1).replace(".",",")}%</span></strong></div>}
+                    <div className="flex items-center justify-between rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3"><span className="flex items-center gap-2 text-sm font-semibold text-emerald-200"><i className="h-3 w-3 rounded-full bg-emerald-400"/>Clientes ativos</span><strong className="text-xl text-white">{dashboardPieActiveCount}<span className="ml-2 text-xs text-emerald-200/80">{dashboardPieActivePct.toFixed(1).replace(".",",")}%</span></strong></div>
+                    {dashboardPieNewCount>0&&<div className="flex items-center justify-between rounded-xl border border-sky-500/40 bg-sky-500/10 p-3"><span className="flex items-center gap-2 text-sm font-semibold text-sky-200"><i className="h-3 w-3 rounded-full bg-sky-400"/>Novos clientes (no mês)</span><strong className="text-xl text-white">{dashboardPieNewCount}<span className="ml-2 text-xs text-sky-200/80">{dashboardPieNewPct.toFixed(1).replace(".",",")}%</span></strong></div>}
+                    {dashboardPieOverdueCount>0&&<div className="flex items-center justify-between rounded-xl border border-rose-500/40 bg-rose-500/10 p-3"><span className="flex items-center gap-2 text-sm font-semibold text-rose-200"><i className="h-3 w-3 rounded-full bg-rose-400"/>Clientes vencidos</span><strong className="text-xl text-white">{dashboardPieOverdueCount}<span className="ml-2 text-xs text-rose-200/80">{dashboardPieOverduePct.toFixed(1).replace(".",",")}%</span></strong></div>}
                   </div>
                 </div>
               </article>
