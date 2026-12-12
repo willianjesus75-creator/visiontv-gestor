@@ -693,11 +693,6 @@ export default function Home() {
     const localCreated=created?new Date(client.created_at as string).toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"}):"";
     return localCreated.slice(0,7)===today().slice(0,7)&&localCreated>="2026-11-26";
   }).length;
-  const dashboardPieCounted = dashboardActiveClientIds.size+dashboardOverdueClientIds.size+(useLiveOverviewCounts?liveCurrentMonthNewClients:overviewNewClients);
-  const dashboardPieActiveCount = useLiveOverviewCounts?dashboardActiveClientIds.size:overviewActiveClients;
-  const dashboardPieOverdueCount = useLiveOverviewCounts?dashboardOverdueClientIds.size:overviewOverdueClients;
-  const dashboardPieNewCount = useLiveOverviewCounts?liveCurrentMonthNewClients:overviewNewClients;
-  const dashboardPieActivePct = dashboardPieCounted ? dashboardPieActiveCount/dashboardPieCounted*100 : 0;
   const currentCalendarMonth = today().slice(0,7) + "-01";
   const selectedOverviewMonth = `${clientReceivedYear}-${clientReceivedMonth}-01`;
   const liveMonthlyClientSnapshot = {
@@ -740,9 +735,15 @@ export default function Home() {
   const overviewOverdueClients = useLiveOverviewCounts ? liveMonthlyClientSnapshot.clientes_vencidos : selectedMonthlySnapshot?.clientes_vencidos ?? 0;
   const overviewNewClients = useLiveOverviewCounts ? liveMonthlyClientSnapshot.clientes_novos : selectedMonthlySnapshot?.clientes_novos ?? 0;
   const overviewCountsAvailable = useLiveOverviewCounts || selectedMonthHasExactSnapshot || !!selectedMonthlySnapshot;
+  const dashboardPieCounted = dashboardPieActiveCount+dashboardPieOverdueCount+dashboardPieNewCount;
+  const dashboardPieActiveCount = useLiveOverviewCounts?dashboardActiveClientIds.size:overviewActiveClients;
+  const dashboardPieOverdueCount = useLiveOverviewCounts?dashboardOverdueClientIds.size:overviewOverdueClients;
+  const dashboardPieNewCount = useLiveOverviewCounts?liveCurrentMonthNewClients:overviewNewClients;
+  const dashboardPieActivePct = dashboardPieCounted ? dashboardPieActiveCount/dashboardPieCounted*100 : 0;
 
-  const dashboardPieOverduePct = dashboardPieCounted ? dashboardOverdueClientIds.size/dashboardPieCounted*100 : 0;
-  const dashboardPieNewPct = dashboardPieCounted ? dashboardPieNewClientIds.size/dashboardPieCounted*100 : 0;
+
+  const dashboardPieOverduePct = dashboardPieCounted ? dashboardPieOverdueCount/dashboardPieCounted*100 : 0;
+  const dashboardPieNewPct = dashboardPieCounted ? dashboardPieNewCount/dashboardPieCounted*100 : 0;
   // Âncoras posicionadas conforme o modelo visual: verde à esquerda/abaixo,
   // azul à direita/acima e vermelho no topo, sempre sobre o anel.
   const piePointAt = (percent:number, radius=86) => {
