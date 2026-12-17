@@ -773,8 +773,9 @@ export default function Home() {
   const monthReceived = received;
   const monthSpent = spent;
   const monthBalance = monthReceived - monthSpent;
-  const periodPaymentsList = companyPayments.filter(p => inDateRange(p.data_pagamento || p.data_vencimento));
-  const periodExpensesList = companyExpenses.filter(e => inDateRange(e.data_pagamento || e.data_vencimento));
+  // Pendências de qualquer data ficam visíveis até a baixa manual; concluídos respeitam o período selecionado.
+  const periodPaymentsList = companyPayments.filter(p => p.status!=="pago" || inDateRange(p.data_pagamento || p.data_vencimento));
+  const periodExpensesList = companyExpenses.filter(e => e.status!=="pago" || inDateRange(e.data_pagamento || e.data_vencimento));
   const financeEntries = [
     ...(financeFilter !== "despesas" ? periodPaymentsList.map(item => ({ ...item, entryType: "recebimento" as const })) : []),
     ...(financeFilter !== "recebimentos" ? periodExpensesList.map(item => ({ ...item, entryType: "despesa" as const })) : [])
