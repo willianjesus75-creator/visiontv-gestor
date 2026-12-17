@@ -778,8 +778,17 @@ export default function Home() {
   const financeEntries = [
     ...(financeFilter !== "despesas" ? periodPaymentsList.map(item => ({ ...item, entryType: "recebimento" as const })) : []),
     ...(financeFilter !== "recebimentos" ? periodExpensesList.map(item => ({ ...item, entryType: "despesa" as const })) : [])
-  ].sort((a,b) => (b.data_pagamento || b.created_at?.slice(0,10) || b.data_vencimento || "").localeCompare(a.data_pagamento || a.created_at?.slice(0,10) || a.data_vencimento || "") || (b.created_at || "").localeCompare(a.created_at || ""));
-  const visibleFinanceEntries = showAllFinanceEntries ? financeEntries : financeEntries.slice(0,10);
+  ].sort((a,b) => {
+    // Lançamentos pendentes ficam sempre antes dos já recebidos/pagos.
+    const aPending=a.status!=="pago", bPending=b.status!=="pago";
+    if(aPending!==bPending) return aPending?-1:1;
+    if(aPending&&bPending) return (a.data_vencimento||"9999-12-31").localeCompare(b.data_vencimento||"9999-12-31") || (a.created_at||"").localeCompare(b.created_at||"");
+    return (b.data_pagamento || b.created_at?.slice(0,10) || b.data_vencimento || "").localeCompare(a.data_pagamento || a.created_at?.slice(0,10) || a.data_vencimento || "") || (b.created_at || "").localeCompare(a.created_at || "");
+  });
+  const pendingFinanceEntries=financeEntries.filter(entry=>entry.status!=="pago");
+  const completedFinanceEntries=financeEntries.filter(entry=>entry.status==="pago");
+  // Todos os pendentes permanecem visíveis no topo; a paginação inicial limita apenas o histórico concluído.
+  const visibleFinanceEntries = showAllFinanceEntries ? financeEntries : [...pendingFinanceEntries,...completedFinanceEntries.slice(0,Math.max(0,10-pendingFinanceEntries.length))];
   // Exibe somente os próximos 7 vencimentos de clientes não arquivados.
   const upcoming = subscriptions.filter((s) => clients.some((c) => c.id === s.cliente_id && c.empresa_id === companyId && !c.arquivado_em) && s.status === "ativa").sort((a,b) => a.data_vencimento.localeCompare(b.data_vencimento)).slice(0, 7);
 
