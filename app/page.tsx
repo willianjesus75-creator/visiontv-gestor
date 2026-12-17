@@ -780,10 +780,17 @@ export default function Home() {
     ...(financeFilter !== "despesas" ? periodPaymentsList.map(item => ({ ...item, entryType: "recebimento" as const })) : []),
     ...(financeFilter !== "recebimentos" ? periodExpensesList.map(item => ({ ...item, entryType: "despesa" as const })) : [])
   ].sort((a,b) => {
-    // Lançamentos pendentes ficam sempre antes dos já recebidos/pagos.
+    // 1) Compromissos futuros pendentes ficam fixos no topo.
+    // 2) Pendências do dia/atrasadas ou sem data vêm logo abaixo.
+    // 3) Recebidos/pagos ficam no histórico, depois das pendências.
     const aPending=a.status!=="pago", bPending=b.status!=="pago";
+    const todayDate=today();
+    const aFuture=aPending&&!!a.data_vencimento&&a.data_vencimento>todayDate;
+    const bFuture=bPending&&!!b.data_vencimento&&b.data_vencimento>todayDate;
+    if(aFuture!==bFuture) return aFuture?-1:1;
+    if(aFuture&&bFuture) return a.data_vencimento.localeCompare(b.data_vencimento) || (a.created_at||"").localeCompare(b.created_at||"");
     if(aPending!==bPending) return aPending?-1:1;
-    if(aPending&&bPending) return (a.data_vencimento||"9999-12-31").localeCompare(b.data_vencimento||"9999-12-31") || (a.created_at||"").localeCompare(b.created_at||"");
+    if(aPending&&bPending) return (a.data_vencimento||"0000-00-00").localeCompare(b.data_vencimento||"0000-00-00") || (a.created_at||"").localeCompare(b.created_at||"");
     return (b.data_pagamento || b.created_at?.slice(0,10) || b.data_vencimento || "").localeCompare(a.data_pagamento || a.created_at?.slice(0,10) || a.data_vencimento || "") || (b.created_at || "").localeCompare(a.created_at || "");
   });
   const pendingFinanceEntries=financeEntries.filter(entry=>entry.status!=="pago");
