@@ -671,7 +671,6 @@ export default function Home() {
   })();
   const dashboardPieClients = clients.filter(client=>client.empresa_id===companyId&&!client.arquivado_em);
   // O número central acompanha o cartão "Total clientes cadastrados", inclusive arquivados.
-  const dashboardPieTotal = overviewCountsAvailable ? overviewTotalClients : clients.filter(client=>client.empresa_id===companyId).length;
   const dashboardPieNewClientIds = new Set(dashboardPieClients.filter(client=>{
     const created=(client.created_at||"").slice(0,10);
     const localCreated=created ? new Date(client.created_at as string).toLocaleDateString("en-CA",{timeZone:"America/Sao_Paulo"}) : "";
@@ -735,6 +734,7 @@ export default function Home() {
   const overviewOverdueClients = useLiveOverviewCounts ? liveMonthlyClientSnapshot.clientes_vencidos : selectedMonthlySnapshot?.clientes_vencidos ?? 0;
   const overviewNewClients = useLiveOverviewCounts ? liveMonthlyClientSnapshot.clientes_novos : selectedMonthlySnapshot?.clientes_novos ?? 0;
   const overviewCountsAvailable = useLiveOverviewCounts || selectedMonthHasExactSnapshot || !!selectedMonthlySnapshot;
+  const dashboardPieTotal = overviewCountsAvailable ? overviewTotalClients : clients.filter(client=>client.empresa_id===companyId).length;
   const dashboardPieCounted = dashboardPieActiveCount+dashboardPieOverdueCount+dashboardPieNewCount;
   const dashboardPieActiveCount = useLiveOverviewCounts?dashboardActiveClientIds.size:overviewActiveClients;
   const dashboardPieOverdueCount = useLiveOverviewCounts?dashboardOverdueClientIds.size:overviewOverdueClients;
