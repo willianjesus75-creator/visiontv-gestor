@@ -735,10 +735,10 @@ export default function Home() {
   const overviewNewClients = useLiveOverviewCounts ? liveMonthlyClientSnapshot.clientes_novos : selectedMonthlySnapshot?.clientes_novos ?? 0;
   const overviewCountsAvailable = useLiveOverviewCounts || selectedMonthHasExactSnapshot || !!selectedMonthlySnapshot;
   const dashboardPieTotal = overviewCountsAvailable ? overviewTotalClients : clients.filter(client=>client.empresa_id===companyId).length;
-  const dashboardPieCounted = dashboardPieActiveCount+dashboardPieOverdueCount+dashboardPieNewCount;
   const dashboardPieActiveCount = useLiveOverviewCounts?dashboardActiveClientIds.size:overviewActiveClients;
   const dashboardPieOverdueCount = useLiveOverviewCounts?dashboardOverdueClientIds.size:overviewOverdueClients;
   const dashboardPieNewCount = useLiveOverviewCounts?liveCurrentMonthNewClients:overviewNewClients;
+  const dashboardPieCounted = dashboardPieActiveCount+dashboardPieOverdueCount+dashboardPieNewCount;
   const dashboardPieActivePct = dashboardPieCounted ? dashboardPieActiveCount/dashboardPieCounted*100 : 0;
 
 
