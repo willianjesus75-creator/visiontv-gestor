@@ -788,7 +788,7 @@ export default function Home() {
     const aFuture=aPending&&!!a.data_vencimento&&a.data_vencimento>todayDate;
     const bFuture=bPending&&!!b.data_vencimento&&b.data_vencimento>todayDate;
     if(aFuture!==bFuture) return aFuture?-1:1;
-    if(aFuture&&bFuture) return a.data_vencimento.localeCompare(b.data_vencimento) || (a.created_at||"").localeCompare(b.created_at||"");
+    if(aFuture&&bFuture) return (a.data_vencimento||"9999-12-31").localeCompare(b.data_vencimento||"9999-12-31") || (a.created_at||"").localeCompare(b.created_at||"");
     if(aPending!==bPending) return aPending?-1:1;
     if(aPending&&bPending) return (a.data_vencimento||"0000-00-00").localeCompare(b.data_vencimento||"0000-00-00") || (a.created_at||"").localeCompare(b.created_at||"");
     return (b.data_pagamento || b.created_at?.slice(0,10) || b.data_vencimento || "").localeCompare(a.data_pagamento || a.created_at?.slice(0,10) || a.data_vencimento || "") || (b.created_at || "").localeCompare(a.created_at || "");
